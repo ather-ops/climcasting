@@ -1,70 +1,69 @@
-from src.climcasting.processing import DataProcessor
-from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
+from .processing import DataProcessor
 
-
-class ClimCastingModel:
+class WeatherModel:
     def __init__(self):
         self.X = None
-        self.y = None
+        self.y_regression = None
+        self.y_classification = None
         self.X_train = None
         self.X_test = None
-        self.y_train = None
-        self.y_test = None
+        self.y_reg_train = None
+        self.y_reg_test = None
+        self.y_clf_train = None
+        self.y_clf_test = None
         self.y_pred = None
         self.y_proba = None
         self.model = None
 
-    def prepare_data(self):
+    # chronological train test split
+    def split_data(self):
         processor = DataProcessor()
-        features, rain_amount = processor.load_data()
-        self.X = features.drop(columns=["dry_days"])
-        self.y = (rain_amount > 0).astype(int).rename("is_raining")
-        (
-            self.X_train,
-            self.X_test,
-            self.y_train,
-            self.y_test,
-        ) = train_test_split(
-            self.X,
-            self.y,
-            random_state=42,
-            stratify=self.y,
-            test_size=0.2,
-        )
-        return self.X_train, self.X_test, self.y_train, self.y_test
+        processor.load_data()
+        self.X = processor.prepare_features()
+        self.y_regression,self.y_classification = processor.prepare_targets()
+        split_index = int(len(self.X)*0.80)
 
-    def train_model(self):
-        self.model = Pipeline(
-            [
-                ("scaler", StandardScaler()),
-                ("classifier", LogisticRegression(max_iter=1000)),
-            ]
-        )
-        self.model.fit(self.X_train, self.y_train)
+        self.X_train = self.X.iloc[:split_index].copy()
+        self.X_test = self.X.iloc[split_index:].copy()
+
+        self.y_reg_train = self.y_regression.iloc[:split_index].copy()
+        self.y_reg_test = self.y_regression.iloc[split_index:].copy()
+
+        self.y_clf_train = self.y_classification.iloc[:split_index].copy()
+        self.y_clf_test = self.y_classification.iloc[split_index:].copy()
+
+        return (self.X_train,self.X_test, self.y_reg_train,self.y_reg_test,self.y_clf_train,self.y_clf_test)
+
+    # Training te Model
+    def train_classifier(self):
+        self.model = Pipeline([
+        ("scaler", StandardScaler()),
+        ("classifier", LogisticRegression(max_iter=1000))
+    ])
+        self.model.fit(self.X_train, self.y_clf_train)
+
         return self.model
-
-    def predict(self):
-        self.y_pred = self.model.predict(self.X_test)
-        return self.y_pred
-
     def predict_proba(self):
+        self.y_pred = self.model.predict(self.X_test)
         self.y_proba = self.model.predict_proba(self.X_test)
-        return self.y_proba
+        return self.y_pred, self.y_proba
 
 
 if __name__ == "__main__":
-    model = ClimCastingModel()
-    model.prepare_data()
-    model.train_model()
-    prediction = model.predict()
-    probabilities = model.predict_proba()
-    print(model.X_train.shape)
-    print(model.X_test.shape)
-    print("Model:", model.model)
-    print("Training Completed")
-    print("Actual values :",model.y_test.head().values)
-    print("Predicted Values :",prediction[:5])
-    print("First 5 probabilities :",probabilities[:5])
+    model = WeatherModel()
+    model.split_data()
+    model.train_classifier()
+    pred , prob = model.predict_proba()
+
+    print("X train shape:",model.X_train.shape)
+    print("X test shape:",model.X_test.shape)
+    print("Y reg_train shape:",model.y_reg_train.shape)
+    print("Y reg_test shape:",model.y_reg_test.shape)
+    print("Y clf test shape:",model.y_clf_test.shape)
+    print("Y clf train shape:",model.y_clf_train.shape)
+    print("Modeltrained successfully")
+    print("Predictions:", pred[:10])
+    print("Probabilities:", prob[:5])
