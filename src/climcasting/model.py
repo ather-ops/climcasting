@@ -1,8 +1,9 @@
+from pathlib import Path
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from .processing import DataProcessor
-
+import joblib
 class WeatherModel:
     def __init__(self):
         self.X = None
@@ -50,12 +51,22 @@ class WeatherModel:
         self.y_pred = self.model.predict(self.X_test)
         self.y_proba = self.model.predict_proba(self.X_test)
         return self.y_pred, self.y_proba
+    def save_model(self):
+        if self.model is None:
+            raise RuntimeError("Train the model before saving it.")
 
+        artifacts_dir = Path(__file__).resolve().parents[2] / "artifacts"
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        model_path = artifacts_dir / "weather_model.joblib"
+        joblib.dump(self.model, model_path)
+        return model_path
 
 if __name__ == "__main__":
     model = WeatherModel()
     model.split_data()
     model.train_classifier()
+    saved_path = model.save_model()
+    print("Model saved at:",saved_path)
     pred , prob = model.predict_proba()
 
     print("X train shape:",model.X_train.shape)
